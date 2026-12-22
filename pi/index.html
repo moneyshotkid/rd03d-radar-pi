@@ -1,0 +1,603 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RD-03D Radar Monitor</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f4f5f7; --card: #ffffff; --text: #1c1f24; --muted: #667085; --line: #e4e7ec;
+  --grid: #cfd5de; --wedge: rgba(29,95,209,.08); --zone: rgba(18,128,92,.14); --zone-line: #12805c;
+  --c1: #d9480f; --c2: #1c7ed6; --c3: #7b2fbf;
+  --green: #12805c; --red: #c0362c; --amber: #a85a00;
+  --green-bg: #e6f4ee; --red-bg: #fbeaea; --amber-bg: #fdf1dc; --blue: #1d5fd1;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #101216; --card: #181b21; --text: #e8eaed; --muted: #98a2b3; --line: #2a2f38;
+    --grid: #3a414d; --wedge: rgba(110,168,255,.10); --zone: rgba(62,207,142,.16); --zone-line: #3ecf8e;
+    --c1: #ff8a4c; --c2: #5aa9ff; --c3: #c59bff;
+    --green: #3ecf8e; --red: #ff6b61; --amber: #f5a524;
+    --green-bg: #12261e; --red-bg: #2c1716; --amber-bg: #2b2112; --blue: #6ea8ff;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; padding: 16px; background: var(--bg); color: var(--text);
+       font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 1100px; margin: 0 auto; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 14px; }
+h1 { font-size: 1.4rem; margin: 0; flex: 1 1 auto; }
+h2 { font-size: 1rem; margin: 0 0 10px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-bottom: 14px; }
+.layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+@media (max-width: 820px) { .layout { grid-template-columns: 1fr; } }
+.pill { display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px; border-radius: 999px;
+        border: 1px solid var(--line); background: var(--card); font-weight: 600; font-size: .9rem; }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
+.pill.ok .dot { background: var(--green); } .pill.warn .dot { background: var(--amber); } .pill.bad .dot { background: var(--red); }
+canvas { width: 100%; aspect-ratio: 16 / 10; display: block; border-radius: 8px; background: var(--card); }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+button { font: inherit; font-weight: 600; padding: 8px 14px; min-height: 40px; border-radius: 8px; cursor: pointer;
+         border: 1px solid var(--line); background: var(--card); color: var(--text); }
+button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 6px 6px; border-bottom: 1px solid var(--line); font-size: .9rem; }
+th { color: var(--muted); font-weight: 600; font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; }
+.sw { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+.muted { color: var(--muted); font-size: .9rem; }
+.msg { border-radius: 10px; padding: 9px 12px; margin-bottom: 8px; border: 1px solid; font-size: .92rem; }
+.msg.warn { background: var(--amber-bg); border-color: var(--amber); }
+.msg.bad { background: var(--red-bg); border-color: var(--red); }
+.msg.ok { background: var(--green-bg); border-color: var(--green); }
+.msgs:empty { display: none; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px 22px; }
+fieldset { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px 12px; margin: 0; min-width: 0; }
+legend { font-weight: 600; padding: 0 6px; font-size: .9rem; }
+.ctl { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; margin-top: 8px; }
+.ctl label { font-size: .9rem; }
+.ctl output { font-variant-numeric: tabular-nums; color: var(--muted); font-size: .9rem; min-width: 4.5em; text-align: right; }
+.ctl input[type=range] { grid-column: 1 / -1; width: 100%; accent-color: var(--blue); height: 28px; }
+select { font: inherit; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); width: 100%; }
+.check { display: flex; gap: 8px; align-items: center; margin-top: 8px; font-size: .92rem; }
+details > summary { cursor: pointer; font-weight: 600; min-height: 32px; }
+.note { margin-top: 10px; font-size: .85rem; color: var(--muted); }
+[hidden] { display: none !important; }
+.hdr-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.card-head h2 { margin: 0; }
+.card-head button { min-height: 34px; padding: 4px 12px; font-size: .85rem; }
+#stat { display: flex; flex-wrap: wrap; gap: 4px 22px; }
+h3 { font-size: .8rem; margin: 16px 0 6px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.layout > .card { margin-bottom: 0; }
+.layout.cam-collapsed { grid-template-columns: minmax(0, 1fr) 200px; }
+.layout.radar-wide { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 820px) { .layout.cam-collapsed { grid-template-columns: 1fr; } }
+.layout.radar-wide #cam { max-width: 720px; margin: 0 auto; }
+.layout.radar-wide canvas { aspect-ratio: 2 / 1; max-height: 75vh; }
+#cam { width: 100%; aspect-ratio: 16 / 9; display: block; border-radius: 8px; background: #000; object-fit: contain; }
+#cam-msg { margin-top: 8px; }
+.card-head .btns { display: flex; gap: 8px; }
+.clock-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-bottom: 8px; }
+#clock { font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+#clock-mode { font-size: .72rem; font-weight: 700; letter-spacing: .06em; padding: 2px 8px; border-radius: 999px; border: 1px solid; }
+#clock-mode.live { color: var(--green); background: var(--green-bg); }
+#clock-mode.pb { color: var(--amber); background: var(--amber-bg); }
+#pb { margin-top: 10px; }
+canvas#tl { aspect-ratio: auto; height: 84px; cursor: pointer; touch-action: none; border: 1px solid var(--line); }
+#pb .toolbar { align-items: center; }
+#pb .toolbar select { width: auto; }
+.evlist { display: flex; flex-wrap: wrap; gap: 6px; max-height: 170px; overflow: auto; }
+.evlist button { min-height: 32px; padding: 2px 10px; font-size: .85rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+.evlist button[data-p="1"] { background: var(--green-bg); border-color: var(--green); }
+.evlist button[data-p="2"] { background: var(--amber-bg); border-color: var(--amber); }
+.evlist button[data-p="3"] { background: var(--red-bg); border-color: var(--red); }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>RD-03D Radar Monitor</h1>
+  <div class="hdr-actions">
+    <button id="btn-pause" type="button">Pause</button>
+    <button id="btn-demo" type="button" title="Show fake moving targets so you can try the display and settings">Activate Targets</button>
+    <span class="pill" id="link"><span class="dot"></span><span id="link-text">Connecting…</span></span>
+  </div>
+</header>
+
+<div class="msgs" id="msgs" role="status" aria-live="polite"></div>
+
+<div class="layout">
+  <section class="card" aria-labelledby="h-view">
+    <div class="card-head">
+      <h2 id="h-view">Surface View <span class="muted">Target Tracking</span></h2>
+      <div class="btns">
+        <button id="btn-playback" type="button" aria-pressed="false" title="Replay the movement recorded over the last 24 hours">Playback</button>
+        <button id="btn-expand" type="button" aria-pressed="false" title="Make the radar view use the full width">Expand</button>
+      </div>
+    </div>
+    <div class="clock-row"><span id="clock-mode" class="live">LIVE</span><time id="clock"></time></div>
+    <canvas id="cv" role="img" aria-label="Top-down radar view showing up to three tracked targets"></canvas>
+
+    <div id="pb" hidden>
+      <canvas id="tl" role="img" aria-label="Timeline of the last 24 hours. Orange bars mark when movement was detected. Click to jump."></canvas>
+      <div class="toolbar">
+        <button id="pb-play" type="button">Play</button>
+        <select id="pb-speed" aria-label="Playback speed">
+          <option value="1">1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option>
+        </select>
+        <span class="muted" id="pb-info"></span>
+      </div>
+      <div class="note">Bar colour = most people tracked at once:
+        <span class="sw" style="background:var(--green)"></span>1
+        <span class="sw" style="background:var(--amber)"></span>2
+        <span class="sw" style="background:var(--red)"></span>3.
+        Only movement is recorded and quiet time is skipped. The camera card stays live.</div>
+      <h3 id="h-ev">Movement detected</h3>
+      <div class="evlist" id="pb-list" aria-labelledby="h-ev"></div>
+    </div>
+
+    <h3 id="h-t">Targets</h3>
+    <table aria-labelledby="h-t">
+      <thead><tr><th>#</th><th>Dist</th><th>Angle</th><th>Speed</th><th>State</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div class="note" id="count"></div>
+
+    <h3 id="h-s">Sensor</h3>
+    <div id="stat" class="muted">…</div>
+  </section>
+
+  <section class="card" id="cam-card" aria-labelledby="h-cam" hidden>
+    <div class="card-head">
+      <h2 id="h-cam">Visual <span class="muted" id="cam-state"></span></h2>
+      <button id="btn-cam" type="button" aria-expanded="true">Hide Visual</button>
+    </div>
+    <div id="cam-body">
+      <img id="cam" alt="Live camera view" hidden>
+      <div class="muted" id="cam-msg"></div>
+      <div class="toolbar">
+        <button id="btn-campower" type="button" hidden title="Sends your power.php request from the Pi">Activate System</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<section class="card" aria-labelledby="h-set"  style="margin-top:10px">
+  <details open>
+    <summary id="h-set">Settings</summary>
+    <div class="grid" style="margin-top:10px">
+      <fieldset>
+        <legend>Mode</legend>
+        <select id="s-multi_target" aria-label="Sensor mode">
+          <option value="true">Multi-target</option>
+          <option value="false">Single target</option>
+        </select>
+      
+      </fieldset>
+
+      <fieldset>
+        <legend>Detection zone</legend>
+        <select id="s-zone_mode" aria-label="Detection zone shape">
+          <option value="off">Whole field of view</option>
+          <option value="rect">Rectangle</option>
+          <option value="sector">Sector (fan)</option>
+        </select>
+        <div id="zone-rect" hidden>
+          <div class="ctl"><label for="s-zone_left_mm">Left</label><output id="o-zone_left_mm"></output>
+            <input type="range" id="s-zone_left_mm" min="0" max="8" step="0.1"></div>
+          <div class="ctl"><label for="s-zone_right_mm">Right</label><output id="o-zone_right_mm"></output>
+            <input type="range" id="s-zone_right_mm" min="0" max="8" step="0.1"></div>
+          <div class="ctl"><label for="s-zone_y_mm">Forward</label><output id="o-zone_y_mm"></output>
+            <input type="range" id="s-zone_y_mm" min="0" max="8" step="0.1"></div>
+        </div>
+        <div id="zone-sector" hidden>
+          <div class="ctl"><label for="s-zone_radius_mm">Distance</label><output id="o-zone_radius_mm"></output>
+            <input type="range" id="s-zone_radius_mm" min="0" max="8" step="0.1"></div>
+          <div class="ctl"><label for="s-zone_half_angle_deg">Half angle</label><output id="o-zone_half_angle_deg"></output>
+            <input type="range" id="s-zone_half_angle_deg" min="5" max="90" step="1"></div>
+        </div>
+        <div class="note">Targets outside the zone are shown hollow and not counted.</div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Display</legend>
+        <div class="ctl"><label for="s-max_range_m">Range shown</label><output id="o-max_range_m"></output>
+          <input type="range" id="s-max_range_m" min="2" max="8" step="1"></div>
+        <div class="ctl"><label for="s-trail_s">Trail length</label><output id="o-trail_s"></output>
+          <input type="range" id="s-trail_s" min="0" max="30" step="1"></div>
+        <div class="ctl"><label for="s-hold_s">Hold lost targets</label><output id="o-hold_s"></output>
+          <input type="range" id="s-hold_s" min="0" max="60" step="1"></div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Orientation</legend>
+        <label class="check"><input type="checkbox" id="s-flip_x"> Mirror left / right</label>
+        <div class="ctl"><label for="s-rotate_deg">Rotate view</label><output id="o-rotate_deg"></output>
+          <input type="range" id="s-rotate_deg" min="-180" max="180" step="5"></div>
+        <div class="note">If you step left and the dot goes right, tick Mirror.</div>
+      </fieldset>
+    </div>
+    <div class="toolbar"><button id="btn-reset" type="button">Reset settings</button></div>
+    <div class="note">Range (8 m, 60° either side), its 10 Hz report rate and its own 37 s hold time are fixed</div>
+  </details>
+</section>
+</main>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const canvas = $("cv"), ctx = canvas.getContext("2d");
+let settings = null, status = null, frame = null, paused = false, lastTableAt = 0, quietSince = Date.now();
+const trails = [[], [], []];                       // per target slot: {x, y, t} or null to break the line
+const KEYS = ["multi_target","flip_x","rotate_deg","zone_mode","zone_left_mm","zone_right_mm","zone_y_mm",
+              "zone_radius_mm","zone_half_angle_deg","hold_s","trail_s","max_range_m"];
+const METRES = new Set(["zone_left_mm","zone_right_mm","zone_y_mm","zone_radius_mm"]);   // shown in m, stored in mm
+const UNITS = {rotate_deg: "°", zone_half_angle_deg: "°", hold_s: " s", trail_s: " s", max_range_m: " m"};
+
+/* ---------- settings form ---------- */
+function showSettings(s) {
+  settings = s;
+  for (const k of KEYS) {
+    const el = $("s-" + k);
+    if (!el || document.activeElement === el) continue;
+    if (el.type === "checkbox") el.checked = s[k];
+    else if (el.tagName === "SELECT") el.value = String(s[k]);
+    else el.value = METRES.has(k) ? s[k] / 1000 : s[k];
+    const o = $("o-" + k);
+    if (o) o.textContent = METRES.has(k) ? (s[k] / 1000).toFixed(1) + " m" : s[k] + (UNITS[k] || "");
+  }
+  $("zone-rect").hidden = s.zone_mode !== "rect";
+  $("zone-sector").hidden = s.zone_mode !== "sector";
+  draw();
+}
+
+const timers = {};
+function send(body) {
+  return fetch("/api/settings", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)})
+    .then((r) => r.json()).then((j) => { if (j.settings) showSettings(j.settings); else flash(j.error || "Rejected", "bad"); })
+    .catch(() => flash("Could not reach the radar server.", "bad"));
+}
+for (const k of KEYS) {
+  const el = $("s-" + k);
+  const read = () => el.type === "checkbox" ? el.checked : el.tagName === "SELECT" ? (el.value === "true" ? true : el.value === "false" ? false : el.value)
+                    : (METRES.has(k) ? Math.round(parseFloat(el.value) * 1000) : parseFloat(el.value));
+  el.addEventListener("input", () => {
+    const o = $("o-" + k), v = read();
+    if (o) o.textContent = METRES.has(k) ? (v / 1000).toFixed(1) + " m" : v + (UNITS[k] || "");
+    clearTimeout(timers[k]);
+    timers[k] = setTimeout(() => send({[k]: read()}), el.type === "range" ? 250 : 0);
+  });
+}
+$("btn-reset").addEventListener("click", () => { if (confirm("Reset all radar settings to their defaults?")) send({reset: true}); });
+$("btn-pause").addEventListener("click", () => { paused = !paused; $("btn-pause").textContent = paused ? "Resume" : "Pause"; });
+
+const layoutEl = document.querySelector(".layout");
+const saved = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const save = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+let radarWide = saved("radarWide") === "1";
+function setWide(on) {
+  radarWide = on; layoutEl.classList.toggle("radar-wide", on);
+  $("btn-expand").textContent = on ? "Shrink" : "Expand"; $("btn-expand").setAttribute("aria-pressed", String(on));
+  save("radarWide", on ? "1" : "0");
+}
+$("btn-expand").addEventListener("click", () => setWide(!radarWide));
+setWide(radarWide);
+if (window.ResizeObserver) new ResizeObserver(() => draw()).observe(canvas);
+$("btn-demo").addEventListener("click", () => {
+  fetch("/api/demo", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({on: !(status && status.demo)})})
+    .then((r) => r.json()).then((j) => { trails.forEach((t) => (t.length = 0)); frame = null; if (status) status.demo = j.demo; renderStatus(); renderTable(); draw(); })
+    .catch(() => flash("Could not reach the radar server.", "bad"));
+});
+
+function flash(text, kind) {
+  const d = document.createElement("div"); d.className = "msg " + kind; d.textContent = text;
+  $("msgs").appendChild(d); setTimeout(() => d.remove(), 4000);
+}
+
+/* ---------- live data ---------- */
+const es = new EventSource("/events");
+es.addEventListener("settings", (e) => showSettings(JSON.parse(e.data).settings));
+es.addEventListener("status", (e) => { status = JSON.parse(e.data); renderStatus(); });
+
+function trackFrame(fr) {                         // extend the per-target trails with one frame (live or recorded)
+  const live = new Set();
+  for (const t of fr.targets) { live.add(t.id); if (!t.held) trails[t.id - 1].push({x: t.x, y: t.y, t: fr.t}); }
+  for (let i = 0; i < 3; i++) if (!live.has(i + 1) && trails[i].length && trails[i][trails[i].length - 1]) trails[i].push(null);
+  const keep = settings ? settings.trail_s : 5;
+  for (const tr of trails) while (tr.length && (tr[0] === null || fr.t - tr[0].t > keep)) tr.shift();
+}
+es.addEventListener("frame", (e) => {
+  if (paused || pb.on) return;
+  frame = JSON.parse(e.data);
+  trackFrame(frame);
+  if (frame.targets.length) quietSince = Date.now();
+  draw();
+  if (performance.now() - lastTableAt > 200) { lastTableAt = performance.now(); renderTable(); }
+});
+es.onerror = () => setLink("warn", "Reconnecting…");
+
+function setLink(kind, text) { $("link").className = "pill " + kind; $("link-text").textContent = text; }
+
+function renderTable() {
+  const rows = $("rows"); rows.textContent = "";
+  let inZone = 0;
+  for (let id = 1; id <= 3; id++) {
+    const t = frame && frame.targets.find((x) => x.id === id), tr = document.createElement("tr");
+    const cell = (text) => { const td = document.createElement("td"); td.textContent = text; tr.appendChild(td); return td; };
+    const first = cell(""); const sw = document.createElement("span"); sw.className = "sw"; sw.style.background = "var(--c" + id + ")";
+    first.appendChild(sw); first.appendChild(document.createTextNode(String(id)));
+    if (t) {
+      if (t.zone && !t.held) inZone++;
+      cell((t.d / 1000).toFixed(2) + " m"); cell(t.a.toFixed(0) + "°"); cell(t.v + " cm/s");
+      cell(t.held ? "held " + t.age.toFixed(0) + " s" : !t.zone ? "outside zone" : "tracking");
+    } else { cell("–"); cell("–"); cell("–"); cell("none"); }
+    rows.appendChild(tr);
+  }
+  $("count").textContent = inZone + (inZone === 1 ? " target" : " targets") + " in the zone";
+}
+
+let camOn = true;
+function setCam(on) {
+  camOn = on;
+  const img = $("cam");
+  img.hidden = !on;
+  $("cam-body").hidden = !on;
+  layoutEl.classList.toggle("cam-collapsed", !on);
+  $("btn-cam").setAttribute("aria-expanded", String(on));
+  save("camOn", on ? "1" : "0");
+  if (on) { if (!img.getAttribute("src")) img.src = "/camera.mjpg"; }
+  else { img.removeAttribute("src"); }       // dropping the connection lets the Pi stop ffmpeg
+  $("btn-cam").textContent = on ? "Hide Visual" : "Show Visual";
+  if (status) renderCam();
+}
+function renderCam() {
+  const c = status && status.camera;
+  $("cam-card").hidden = !(c && c.configured);
+  if (!c || !c.configured) return;
+  const label = !camOn ? "(hidden)" : c.state === "live" ? "· live" : c.state === "error" ? "· unavailable" : "· connecting…";
+  $("cam-state").textContent = label;
+  $("btn-campower").hidden = !c.power_available;
+  if (camOn && c.state === "error") $("cam-msg").textContent = "System problem: " + c.error + " Retrying automatically.";
+  else if (!camOn || c.state === "live") $("cam-msg").textContent = "";
+}
+$("btn-cam").addEventListener("click", () => setCam(!camOn));
+$("btn-campower").addEventListener("click", async () => {
+  const b = $("btn-campower"); b.disabled = true;
+  try {
+    const r = await fetch("/api/camera/power", {method: "POST"}), j = await r.json();
+    $("cam-msg").textContent = r.ok ? "System activation sent (HTTP " + j.http + "). Allow system 30 seconds to start; Visuals automatically."
+                                    : "System failed: " + (j.error || "HTTP " + j.http);
+  } catch (e) { $("cam-msg").textContent = "System request failed: " + e; }
+  setTimeout(() => { b.disabled = false; }, 10000);
+});
+setCam(saved("camOn") !== "0");
+
+function renderStatus() {
+  renderCam();
+  const s = status, msgs = $("msgs"); msgs.textContent = "";
+  const add = (kind, text) => { const d = document.createElement("div"); d.className = "msg " + kind; d.textContent = text; msgs.appendChild(d); };
+  if (s.link === "ok") setLink("ok", "Live · " + s.fps + " frames/s");
+  else if (s.link === "silent") setLink("warn", "No data from the sensor");
+  else setLink("bad", "Sensor link error");
+  if (s.demo) add("warn", "Demo mode: simulated targets");
+  $("btn-demo").textContent = s.demo ? "Deactivate" : "Activate";
+  if (s.error) add("bad", s.error);
+  if (s.link === "silent" && !s.error) add("warn", "The sensor is not sending data. Check its 5 V and GND, and that its TX goes to the  RX (GPIO15) and its RX to the Pi's TX (GPIO14).");
+  for (const h of s.holders) add("warn", "Another program has the serial port open: pid " + h.pid + " (" + h.cmd + "). Stop it (Ctrl+C) so this page receives every frame.");
+  if (s.undervoltage_now || s.undervoltage_seen)
+    add("warn", "The Pi reports under-voltage" + (s.undervoltage_now ? " right now" : " since boot") + ". The radar needs a clean 4.5–5.5 V; a sagging supply can leave it powered but blind. Try a stronger 5 V supply.");
+  if (s.link === "ok" && !s.demo && Date.now() - quietSince > 8000 && !paused)
+    add("ok", "Monitoring active: no target movement");
+  $("stat").textContent = "";
+  const lines = [["Link", s.link], ["Frames", s.frames + " (" + s.bad_bytes + " noise bytes)"],
+                 ["Last frame", s.last_frame_age === null ? "never" : s.last_frame_age + " s ago"], ["Server up", Math.round(s.uptime_s / 60) + " min"]];
+  for (const [k, v] of lines) { const d = document.createElement("div"); d.textContent = k + ": " + v; $("stat").appendChild(d); }
+}
+
+/* ---------- drawing ---------- */
+const css = () => getComputedStyle(document.documentElement);
+const cssVar = (c, name) => c.getPropertyValue(name).trim();
+function draw() {
+  const dpr = window.devicePixelRatio || 1, w = Math.round(canvas.clientWidth * dpr), h = Math.round(canvas.clientHeight * dpr);
+  if (!w || !h || !settings) return;
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  const c = css(), R = settings.max_range_m, pad = 30 * dpr;
+  const scale = Math.min((w - 2 * pad) / (2 * R), (h - 2 * pad) / R), ox = w / 2, oy = h - pad;
+  const px = (x, y) => [ox + x / 1000 * scale, oy - y / 1000 * scale];
+  const ang = (deg) => (-90 + deg) * Math.PI / 180;               // display angle (0 = up, + = right) to canvas angle
+  ctx.clearRect(0, 0, w, h);
+  ctx.font = Math.round(11 * dpr) + "px system-ui, sans-serif";
+
+  // field of view wedge (the sensor sees 60 degrees either side of its front)
+  ctx.beginPath(); ctx.moveTo(ox, oy);
+  ctx.arc(ox, oy, R * scale, ang(settings.rotate_deg - 60), ang(settings.rotate_deg + 60)); ctx.closePath();
+  ctx.fillStyle = cssVar(c, "--wedge"); ctx.fill();
+
+  // rings and spokes
+  ctx.strokeStyle = cssVar(c, "--grid"); ctx.fillStyle = cssVar(c, "--muted"); ctx.lineWidth = dpr;
+  const step = R > 5 ? 2 : 1;
+  for (let r = step; r <= R; r += step) {
+    ctx.beginPath(); ctx.arc(ox, oy, r * scale, Math.PI, 2 * Math.PI); ctx.stroke();
+    ctx.fillText(r + " m", ox + 4 * dpr, oy - r * scale + 12 * dpr);
+  }
+  for (let a = -90; a <= 90; a += 30) {
+    ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(ox + R * scale * Math.sin(a * Math.PI / 180), oy - R * scale * Math.cos(a * Math.PI / 180)); ctx.stroke();
+  }
+
+  // detection zone
+  if (settings.zone_mode !== "off") {
+    ctx.fillStyle = cssVar(c, "--zone"); ctx.strokeStyle = cssVar(c, "--zone-line");
+    ctx.setLineDash([6 * dpr, 4 * dpr]); ctx.lineWidth = 1.5 * dpr; ctx.beginPath();
+    if (settings.zone_mode === "rect") {
+      const [x0, y0] = px(-settings.zone_left_mm, settings.zone_y_mm), [x1, y1] = px(settings.zone_right_mm, 0);
+      ctx.rect(x0, y0, x1 - x0, y1 - y0);
+    } else {
+      ctx.moveTo(ox, oy); ctx.arc(ox, oy, settings.zone_radius_mm / 1000 * scale, ang(-settings.zone_half_angle_deg), ang(settings.zone_half_angle_deg)); ctx.closePath();
+    }
+    ctx.fill(); ctx.stroke(); ctx.setLineDash([]);
+  }
+
+  // sensor
+  ctx.fillStyle = cssVar(c, "--text"); ctx.beginPath(); ctx.arc(ox, oy, 5 * dpr, 0, 2 * Math.PI); ctx.fill();
+
+  // trails
+  for (let i = 0; i < 3; i++) {
+    const tr = trails[i], col = cssVar(c, "--c" + (i + 1)).trim();
+    ctx.strokeStyle = col; ctx.lineWidth = 2.5 * dpr; ctx.lineCap = "round";
+    for (let j = 1; j < tr.length; j++) {
+      if (!tr[j] || !tr[j - 1]) continue;
+      ctx.globalAlpha = 0.1 + 0.6 * j / tr.length;
+      const [ax, ay] = px(tr[j - 1].x, tr[j - 1].y), [bx, by] = px(tr[j].x, tr[j].y);
+      ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+    }
+  }
+  ctx.globalAlpha = 1;
+
+  if (frame && frame.sim) { ctx.fillStyle = cssVar(c, "--amber"); ctx.font = "bold " + Math.round(13 * dpr) + "px system-ui, sans-serif"; ctx.fillText("SIMULATED", 10 * dpr, 20 * dpr); ctx.font = Math.round(11 * dpr) + "px system-ui, sans-serif"; }
+
+  // targets
+  if (frame) for (const t of frame.targets) {
+    const [x, y] = px(t.x, t.y), col = cssVar(c, "--c" + t.id).trim(), r = 9 * dpr;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI);
+    if (t.zone && !t.held) { ctx.fillStyle = col; ctx.fill(); }
+    else { ctx.strokeStyle = col; ctx.lineWidth = 2 * dpr; ctx.setLineDash(t.held ? [3 * dpr, 3 * dpr] : []); ctx.stroke(); ctx.setLineDash([]); }
+    ctx.fillStyle = cssVar(c, "--text");
+    ctx.fillText(t.id + " · " + (t.d / 1000).toFixed(1) + " m", x + r + 4 * dpr, y + 4 * dpr);
+  }
+}
+/* ---------- playback of recorded movement (frames are stored only while a target is detected) ---------- */
+const PB_SPAN = 24 * 3600, PB_CHUNK = 120;       // timeline length and seconds fetched per request
+const pb = {on: false, playing: false, pos: 0, speed: 1, events: [], skew: 0, recording: true,
+            frames: [], from: 0, to: 0, fed: -1, reset: true, loading: false, last: performance.now(), tableAt: 0, tlAt: 0};
+const PEOPLE_COLOR = ["--green", "--amber", "--red"];   // 1, 2, 3 targets tracked at once
+const peopleVar = (p) => "var(" + PEOPLE_COLOR[Math.min(Math.max(p, 1), 3) - 1] + ")";
+const peopleText = (p) => p + (p === 1 ? " person" : " people");
+const piNow = () => Date.now() / 1000 + pb.skew;  // the Pi's clock, which stamped the recordings
+const fmtFull = (t) => new Date(t * 1000).toLocaleString([], {weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit"});
+const fmtShort = (t) => new Date(t * 1000).toLocaleString([], {month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit"});
+function fmtDur(s) { s = Math.round(s); return s < 1 ? "<1 s" : s < 60 ? s + " s" : Math.floor(s / 60) + " min " + (s % 60) + " s"; }
+function setClock(t, mode) {
+  $("clock").textContent = fmtFull(t); $("clock").dateTime = new Date(t * 1000).toISOString();
+  const m = $("clock-mode"); m.textContent = mode; m.className = mode === "LIVE" ? "live" : "pb";
+}
+setInterval(() => { if (!pb.on) setClock(piNow(), "LIVE"); }, 500);
+setClock(piNow(), "LIVE");
+
+const lastIdx = (a, t) => { let lo = 0, hi = a.length - 1, r = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (a[m][0] <= t) { r = m; lo = m + 1; } else hi = m - 1; } return r; };
+const recTarget = ([id, x, y, v, z]) => ({id, x, y, v, res: 0, d: Math.round(Math.hypot(x, y)), a: Math.round(Math.atan2(x, y) * 1800 / Math.PI) / 10, zone: !!z, held: false, age: 0});
+function snap(t) {                                // quiet time is skipped: land on the next movement
+  const ev = pb.events.find((x) => t <= x.e + 1);
+  return ev ? Math.max(t, ev.s) : (pb.events.length ? pb.events[pb.events.length - 1].e : t);
+}
+function seek(t) { pb.pos = snap(Math.min(Math.max(t, piNow() - PB_SPAN), piNow())); pb.reset = true; }
+function syncPlayBtn() { $("pb-play").textContent = pb.playing ? "Pause" : "Play"; $("pb-play").disabled = !pb.events.length; }
+
+function loadEvents() {
+  return fetch("/api/recording/events").then((r) => r.json()).then((j) => {
+    pb.skew = j.now - Date.now() / 1000; pb.recording = j.recording;
+    pb.events = j.events.map(([s, e, n, p]) => ({s, e, n, p: p || 1}));   // older servers send no count: show as 1
+    renderEvents(); drawTimeline();
+  }).catch(() => flash("Could not load the recording.", "bad"));
+}
+function requestLoad(t) {
+  if (pb.loading) return;
+  pb.loading = true;
+  const from = t - 2, to = t + PB_CHUNK;
+  fetch("/api/recording/frames?from=" + from + "&to=" + to).then((r) => r.json()).then((j) => {
+    if (!j.frames) throw new Error(j.error || "bad response");
+    pb.frames = j.frames; pb.from = from; pb.to = to; pb.fed = lastIdx(pb.frames, pb.pos);
+  }).catch((e) => { pb.playing = false; syncPlayBtn(); flash("Could not load recorded frames: " + e.message, "bad"); })
+    .finally(() => { pb.loading = false; });
+}
+function renderEvents() {
+  const box = $("pb-list"); box.textContent = "";
+  $("pb-info").textContent = !pb.recording ? "Recording is off (could not open the database)."
+    : pb.events.length + (pb.events.length === 1 ? " movement" : " movements") + " in the last 24 h";
+  for (const ev of pb.events.slice().reverse().slice(0, 100)) {
+    const b = document.createElement("button"); b.type = "button";
+    b.dataset.p = Math.min(ev.p, 3); b.title = peopleText(ev.p) + " tracked";
+    b.textContent = fmtShort(ev.s) + " · " + fmtDur(ev.e - ev.s);
+    b.addEventListener("click", () => { seek(ev.s - 1); pb.playing = true; syncPlayBtn(); });
+    box.appendChild(b);
+  }
+  if (!pb.events.length) { const p = document.createElement("div"); p.className = "muted"; p.textContent = "No movement recorded yet."; box.appendChild(p); }
+  syncPlayBtn();
+}
+function showAt(t) {
+  const i = lastIdx(pb.frames, t);
+  if (pb.reset || i < pb.fed) { trails.forEach((tr) => (tr.length = 0)); pb.fed = i - 1; pb.reset = false; }
+  for (let j = pb.fed + 1; j <= i; j++) trackFrame({t: pb.frames[j][0], targets: pb.frames[j][1].map(recTarget)});
+  pb.fed = i;
+  const f = i >= 0 && t - pb.frames[i][0] <= 1 ? pb.frames[i] : null;
+  frame = {t, targets: f ? f[1].map(recTarget) : [], sim: false};
+  if (!f) trackFrame(frame);
+}
+function pbTick() {
+  const now = performance.now(), dt = Math.min((now - pb.last) / 1000, 0.5); pb.last = now;
+  if (!pb.on) return;
+  if (!(pb.pos >= pb.from && pb.pos < pb.to)) { requestLoad(pb.pos); return; }
+  if (pb.playing) {
+    pb.pos += dt * pb.speed;
+    const last = pb.events[pb.events.length - 1];
+    if (!last || pb.pos > last.e + 1) { if (last) pb.pos = last.e; pb.playing = false; syncPlayBtn(); }
+    else { const s = snap(pb.pos); if (s > pb.pos) { pb.pos = s; pb.reset = true; } }
+  }
+  showAt(pb.pos);
+  setClock(pb.pos, "PLAYBACK");
+  draw();
+  if (now - pb.tableAt > 200) { pb.tableAt = now; renderTable(); }
+  if (now - pb.tlAt > 250) { pb.tlAt = now; drawTimeline(); }
+}
+function drawTimeline() {
+  const c = $("tl"), dpr = window.devicePixelRatio || 1, w = Math.round(c.clientWidth * dpr), h = Math.round(c.clientHeight * dpr);
+  if (!w || !h) return;
+  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  const x = c.getContext("2d"), col = css(), padT = 6 * dpr, padB = 18 * dpr, end = piNow(), t0 = end - PB_SPAN;
+  const px = (t) => (t - t0) / PB_SPAN * w;
+  x.clearRect(0, 0, w, h); x.font = Math.round(11 * dpr) + "px system-ui, sans-serif";
+  x.fillStyle = cssVar(col, "--wedge"); x.fillRect(0, padT, w, h - padT - padB);
+  x.strokeStyle = cssVar(col, "--grid"); x.lineWidth = dpr;
+  const d = new Date(t0 * 1000); d.setMinutes(0, 0, 0); d.setHours(d.getHours() + 1);
+  for (; d.getTime() / 1000 < end; d.setHours(d.getHours() + 1)) {
+    const X = Math.round(px(d.getTime() / 1000)) + 0.5, label = d.getHours() % 3 === 0;
+    x.beginPath(); x.moveTo(X, padT); x.lineTo(X, h - padB + (label ? 4 * dpr : 0)); x.stroke();
+    if (label) { x.fillStyle = cssVar(col, "--muted"); x.fillText(d.toLocaleTimeString([], {hour: "numeric"}), X + 3 * dpr, h - 4 * dpr); }
+  }
+  for (const ev of pb.events) {
+    x.fillStyle = cssVar(col, PEOPLE_COLOR[Math.min(Math.max(ev.p, 1), 3) - 1]);
+    x.fillRect(px(ev.s), padT, Math.max(px(ev.e) - px(ev.s), 3 * dpr), h - padT - padB);
+  }
+  if (pb.on) { x.fillStyle = cssVar(col, "--blue"); x.fillRect(px(pb.pos) - dpr, 0, 2 * dpr, h - padB + 2 * dpr); }
+}
+function setPlayback(on) {
+  pb.on = on; pb.playing = false; pb.frames = []; pb.from = pb.to = 0; pb.reset = true; pb.pos = piNow();
+  $("pb").hidden = !on; $("btn-pause").disabled = on;
+  $("btn-playback").textContent = on ? "Back to live" : "Playback"; $("btn-playback").setAttribute("aria-pressed", String(on));
+  trails.forEach((t) => (t.length = 0)); frame = null; renderTable(); draw();
+  if (!on) { setClock(piNow(), "LIVE"); return; }
+  setClock(pb.pos, "PLAYBACK");
+  loadEvents().then(() => { const last = pb.events[pb.events.length - 1]; seek(last ? last.s - 1 : piNow()); syncPlayBtn(); drawTimeline(); });
+}
+const tlTime = (e) => { const r = $("tl").getBoundingClientRect(); return piNow() - PB_SPAN + (e.clientX - r.left) / r.width * PB_SPAN; };
+$("tl").addEventListener("pointerdown", (e) => { $("tl").setPointerCapture(e.pointerId); seek(tlTime(e)); });
+$("tl").addEventListener("pointermove", (e) => { if (e.buttons) seek(tlTime(e)); });
+$("btn-playback").addEventListener("click", () => setPlayback(!pb.on));
+$("pb-play").addEventListener("click", () => {
+  const last = pb.events[pb.events.length - 1];
+  if (!last) return;
+  if (!pb.playing && pb.pos >= last.e) seek(last.s - 1);
+  pb.playing = !pb.playing; syncPlayBtn();
+});
+$("pb-speed").addEventListener("change", (e) => { pb.speed = parseFloat(e.target.value); });
+setInterval(pbTick, 50);
+setInterval(() => { if (pb.on) loadEvents(); }, 30000);
+window.addEventListener("resize", drawTimeline);
+
+window.addEventListener("resize", draw);
+window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", draw);
+fetch("/api/settings").then((r) => r.json()).then((j) => showSettings(j.settings));
+renderTable();
+</script>
+</body>
+</html>

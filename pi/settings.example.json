@@ -1,0 +1,14 @@
+{
+ "multi_target": true,
+ "flip_x": false,
+ "rotate_deg": 0,
+ "zone_mode": "off",
+ "zone_left_mm": 2000,
+ "zone_right_mm": 2000,
+ "zone_y_mm": 5000,
+ "zone_radius_mm": 5000,
+ "zone_half_angle_deg": 45,
+ "hold_s": 0.0,
+ "trail_s": 21.0,
+ "max_range_m": 7
+}

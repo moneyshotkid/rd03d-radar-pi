@@ -1,0 +1,23 @@
+# Private config (may contain camera credentials)
+camera.env
+*.env
+!*.env.example
+
+# Runtime data
+settings.json
+*.db
+*.db-*
+*.log
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

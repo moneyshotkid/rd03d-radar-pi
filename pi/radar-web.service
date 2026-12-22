@@ -1,0 +1,19 @@
+[Unit]
+Description=RD-03D radar web interface (live view + settings)
+After=network.target
+
+[Service]
+# Placeholders @USER@, @GROUP@ and @DEST@ are filled in by install.sh.
+# Manual install: replace them with your user, group and install folder.
+Type=simple
+User=@USER@
+Group=@GROUP@
+SupplementaryGroups=dialout video
+WorkingDirectory=@DEST@
+ExecStart=/usr/bin/python3 @DEST@/radar_server.py
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target
