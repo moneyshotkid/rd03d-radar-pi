@@ -1,0 +1,9 @@
+{
+ "udp_port": 9750,
+ "allow_ips": [],
+ "radars": [
+  {"id": "r1", "source": "uart"},
+  {"id": "r2", "source": "udp", "idx": 2},
+  {"id": "r3", "source": "udp", "idx": 3}
+ ]
+}
